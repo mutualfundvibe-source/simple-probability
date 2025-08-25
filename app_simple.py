@@ -39,13 +39,14 @@ curl -X POST http://localhost:8000/probability-simple \
   -H "Content-Type: application/json" \
   -d '{"corpus": 1000000, "sip": 20000, "years": 10, "target": 10000000}'
 """
-
 from __future__ import annotations
-from typing import List, Dict
+
+from typing import List
 from math import isfinite
 
 from fastapi import FastAPI
-from pydantic import BaseModel, Field, confloat, conint
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, confloat
 
 RATES = [0.12, 0.14, 0.15]
 
@@ -69,10 +70,18 @@ class SimpleResult(BaseModel):
 
 app = FastAPI(title="Simple MF Probability API", version="1.0.0")
 
+# --- Apply CORS AFTER app is created ---
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],        # later restrict to your domains
+    allow_credentials=True,
+    allow_methods=["*"],        # includes OPTIONS for preflight
+    allow_headers=["*"],
+)
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
-
 
 @app.post("/probability-simple", response_model=SimpleResult)
 def probability_simple(data: InputSimple):
@@ -86,10 +95,9 @@ def probability_simple(data: InputSimple):
         fv = float(data.corpus) * growth_factor + float(data.sip) * ((growth_factor - 1.0) / rm)
         success = fv >= float(data.target)
         # SIP needed to reach target from now
-        denom = (growth_factor - 1.0) / rm if rm != 0 else float('inf')
+        denom = (growth_factor - 1.0) / rm if rm != 0 else float("inf")
         diff = float(data.target) - float(data.corpus) * growth_factor
-        sip_needed = 0.0 if diff <= 0 else (diff / denom if denom > 0 else float('inf'))
-        # Clean up inf/nan
+        sip_needed = 0.0 if diff <= 0 else (diff / denom if denom > 0 else float("inf"))
         if not isfinite(sip_needed):
             sip_needed = 0.0
 
